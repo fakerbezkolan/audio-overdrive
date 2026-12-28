@@ -1,0 +1,1443 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OVERDRIVE // Ekstremalny Booster Audio (+120 dB)</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <!-- lamejs CDN dla eksportu do MP3 -->
+    <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js" defer></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        vst: {
+                            bg: '#0f1115',
+                            panel: '#161920',
+                            surface: '#1d212b',
+                            border: '#2a303d',
+                            accent: '#ff4500',
+                            danger: '#ef4444',
+                            warn: '#f59e0b',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #0f1115;
+            color: #e2e8f0;
+            font-family: 'Inter', sans-serif;
+            background-image: 
+                radial-gradient(circle at 15% 0%, rgba(255, 69, 0, 0.08) 0%, transparent 45%),
+                radial-gradient(circle at 85% 100%, rgba(239, 68, 68, 0.06) 0%, transparent 45%);
+            min-height: 100vh;
+        }
+
+        /* Stylizacja suwaków w klimacie sprzętu studyjnego / VST */
+        input[type="range"].vst-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        input[type="range"].vst-slider::-webkit-slider-runnable-track {
+            height: 8px;
+            border-radius: 999px;
+            background: #252a36;
+            border: 1px solid #323949;
+        }
+
+        input[type="range"].vst-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: linear-gradient(145deg, #ff5e1a, #dc2626);
+            border: 2px solid #fff;
+            margin-top: -8px;
+            box-shadow: 0 0 12px rgba(255, 69, 0, 0.6);
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+
+        input[type="range"].vst-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.12);
+            box-shadow: 0 0 18px rgba(255, 69, 0, 0.9);
+        }
+
+        /* Suwak głośności odsłuchu (bezpieczny - zielony/niebieski) */
+        input[type="range"].vol-slider::-webkit-slider-thumb {
+            background: linear-gradient(145deg, #38bdf8, #0284c7);
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+            width: 16px;
+            height: 16px;
+            margin-top: -5px;
+        }
+
+        /* Suwak przewijania odtwarzacza */
+        input[type="range"].seek-slider::-webkit-slider-runnable-track {
+            height: 6px;
+        }
+        input[type="range"].seek-slider::-webkit-slider-thumb {
+            width: 14px;
+            height: 14px;
+            margin-top: -5px;
+            background: #f8fafc;
+            border: 2px solid #ff4500;
+            box-shadow: 0 0 8px rgba(255, 69, 0, 0.5);
+        }
+
+        .vst-glow {
+            box-shadow: 0 0 25px rgba(255, 69, 0, 0.12);
+        }
+
+        .drop-zone-active {
+            border-color: #ff4500 !important;
+            background-color: rgba(255, 69, 0, 0.08) !important;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-orange-500/30 selection:text-orange-200 pb-12">
+
+    <!-- Kontener na powiadomienia (Toast) -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Główny kontener -->
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10">
+        
+        <!-- Nagłówek -->
+        <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-vst-border">
+            <div class="flex items-center gap-3.5">
+                <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-orange-500 to-red-600 flex items-center justify-center shadow-lg shadow-orange-600/20 shrink-0">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white flex items-center gap-2">
+                        OVERDRIVE <span class="text-orange-500 font-mono text-base sm:text-lg font-bold">+120 dB</span>
+                    </h1>
+                    <p class="text-xs sm:text-sm text-slate-400">Lokalny booster głośności i generator przesteru (Web Audio API)</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 self-start sm:self-auto">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    Przetwarzanie lokalne
+                </span>
+            </div>
+        </header>
+
+        <!-- Strefa wgrywania pliku (Drag & Drop) -->
+        <section class="mt-6">
+            <div id="drop-zone" class="relative group rounded-2xl border-2 border-dashed border-vst-border bg-vst-panel/80 hover:border-orange-500/60 hover:bg-vst-surface/60 transition-all duration-200 p-6 sm:p-8 text-center cursor-pointer">
+                <input type="file" id="file-input" accept=".mp3,.wav,.ogg,.m4a,audio/*" class="hidden">
+                
+                <div id="upload-prompt" class="flex flex-col items-center justify-center gap-3">
+                    <div class="w-14 h-14 rounded-2xl bg-vst-surface border border-vst-border flex items-center justify-center text-orange-400 group-hover:scale-105 transition-transform">
+                        <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <p class="text-base sm:text-lg font-semibold text-white">Przeciągnij i upuść plik audio tutaj</p>
+                        <p class="text-xs sm:text-sm text-slate-400 mt-1">lub kliknij, aby wybrać z dysku (<span class="font-mono text-slate-300">.mp3, .wav, .ogg, .m4a</span>)</p>
+                    </div>
+                </div>
+
+                <!-- Pasek informacji o wczytanym pliku -->
+                <div id="file-info" class="hidden flex-col sm:flex-row items-center justify-between gap-4 text-left">
+                    <div class="flex items-center gap-3.5 min-w-0 w-full sm:w-auto">
+                        <div class="w-11 h-11 rounded-xl bg-orange-500/15 border border-orange-500/30 flex items-center justify-center text-orange-400 shrink-0">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z"/>
+                            </svg>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <p id="meta-filename" class="text-sm sm:text-base font-bold text-white truncate">plik.mp3</p>
+                            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-slate-400 mt-0.5">
+                                <span id="meta-duration">00:00</span>
+                                <span>•</span>
+                                <span id="meta-channels">Stereo (2 ch)</span>
+                                <span>•</span>
+                                <span id="meta-samplerate">44100 Hz (po dekodowaniu)</span>
+                            </div>
+                        </div>
+                    </div>
+                    <button id="btn-change-file" type="button" class="px-4 py-2 rounded-xl bg-vst-surface hover:bg-slate-700 border border-vst-border text-xs sm:text-sm font-medium text-slate-200 transition-colors shrink-0">
+                        Zmień plik
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Główny obszar roboczy (aktywny po wgraniu pliku) -->
+        <main id="workspace" class="mt-6 space-y-6 opacity-40 pointer-events-none transition-opacity duration-300">
+
+            <!-- Wizualizacja fali dźwiękowej -->
+            <section class="rounded-2xl bg-vst-panel border border-vst-border p-4 sm:p-5 vst-glow">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-orange-500"></span>
+                        <h2 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-300">Podgląd fali dźwiękowej (Waveform)</h2>
+                    </div>
+                    <div class="flex items-center gap-4 text-xs font-mono">
+                        <span class="flex items-center gap-1.5 text-slate-400">
+                            <span class="w-3 h-1.5 rounded-sm bg-sky-400/50 inline-block"></span> Oryginał
+                        </span>
+                        <span class="flex items-center gap-1.5 text-orange-400">
+                            <span class="w-3 h-1.5 rounded-sm bg-orange-500 inline-block"></span> Po przesterze
+                        </span>
+                    </div>
+                </div>
+                
+                <div class="relative w-full h-36 sm:h-44 rounded-xl bg-[#0a0c10] border border-vst-border overflow-hidden">
+                    <canvas id="waveform-canvas" class="w-full h-full block"></canvas>
+                    <div id="canvas-placeholder" class="absolute inset-0 flex items-center justify-center text-xs font-mono text-slate-500">
+                        Wczytaj plik audio, aby zobaczyć wykres fali...
+                    </div>
+                </div>
+
+                <!-- Mierniki i statystyki -->
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4">
+                    <div class="rounded-xl bg-vst-surface/70 border border-vst-border p-3">
+                        <p class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Mnożnik sygnału</p>
+                        <p id="stat-multiplier" class="text-base sm:text-lg font-mono font-bold text-orange-400 mt-0.5">x5,62</p>
+                    </div>
+                    <div class="rounded-xl bg-vst-surface/70 border border-vst-border p-3">
+                        <p class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Obcięte próbki (Clipping)</p>
+                        <p id="stat-clipped" class="text-base sm:text-lg font-mono font-bold text-red-400 mt-0.5">— %</p>
+                    </div>
+                    <div class="col-span-2 sm:col-span-1 rounded-xl bg-vst-surface/70 border border-vst-border p-3">
+                        <p class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Status bufora</p>
+                        <p id="stat-status" class="text-sm sm:text-base font-mono font-semibold text-slate-300 mt-0.5 truncate">Oczekuje na plik</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Panel sterowania (VST Rack) -->
+            <section class="rounded-2xl bg-vst-panel border border-vst-border p-5 sm:p-6 space-y-6">
+                
+                <!-- Wzmocnienie (Gain) -->
+                <div>
+                    <div class="flex items-end justify-between gap-2 mb-3">
+                        <div>
+                            <label for="gain-slider" class="text-sm font-bold uppercase tracking-wider text-slate-200">Wzmocnienie (Gain)</label>
+                            <p class="text-xs text-slate-400">Skala logarytmiczna — każde +20 dB to 10-krotne zwiększenie amplitudy</p>
+                        </div>
+                        <div class="px-3 py-1.5 rounded-xl bg-[#0a0c10] border border-orange-500/40 font-mono text-xl sm:text-2xl font-bold text-orange-500 shadow-inner">
+                            <span id="gain-value">+15</span> <span class="text-sm text-orange-300/80">dB</span>
+                        </div>
+                    </div>
+
+                    <input type="range" id="gain-slider" min="0" max="120" step="1" value="15" class="w-full vst-slider">
+                    
+                    <div class="flex justify-between text-[11px] font-mono text-slate-500 mt-1.5 px-1">
+                        <span>0 dB</span>
+                        <span>+30 dB</span>
+                        <span>+60 dB</span>
+                        <span>+90 dB</span>
+                        <span class="text-red-400 font-bold">+120 dB</span>
+                    </div>
+
+                    <!-- Szybkie presety -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-4">
+                        <button type="button" data-preset="15" class="preset-btn disabled:opacity-40 disabled:cursor-not-allowed px-3 py-2.5 rounded-xl bg-vst-surface hover:bg-slate-700/80 border border-vst-border text-xs font-semibold text-slate-200 transition-all flex flex-col items-center">
+                            <span class="font-mono text-sm text-sky-400">+15 dB</span>
+                            <span class="text-[11px] text-slate-400 font-normal">Lekki</span>
+                        </button>
+                        <button type="button" data-preset="40" class="preset-btn disabled:opacity-40 disabled:cursor-not-allowed px-3 py-2.5 rounded-xl bg-vst-surface hover:bg-slate-700/80 border border-vst-border text-xs font-semibold text-slate-200 transition-all flex flex-col items-center">
+                            <span class="font-mono text-sm text-amber-400">+40 dB</span>
+                            <span class="text-[11px] text-slate-400 font-normal">Mocny</span>
+                        </button>
+                        <button type="button" data-preset="70" class="preset-btn disabled:opacity-40 disabled:cursor-not-allowed px-3 py-2.5 rounded-xl bg-vst-surface hover:bg-slate-700/80 border border-vst-border text-xs font-semibold text-slate-200 transition-all flex flex-col items-center">
+                            <span class="font-mono text-sm text-orange-400">+70 dB</span>
+                            <span class="text-[11px] text-slate-400 font-normal">Hardcore</span>
+                        </button>
+                        <button type="button" data-preset="100" class="preset-btn disabled:opacity-40 disabled:cursor-not-allowed px-3 py-2.5 rounded-xl bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/50 text-xs font-semibold text-white transition-all flex flex-col items-center">
+                            <span class="font-mono text-sm text-red-400">+100 dB</span>
+                            <span class="text-[11px] text-orange-200/80 font-normal">Earrape / Maks</span>
+                        </button>
+                    </div>
+                </div>
+
+                <hr class="border-vst-border">
+
+                <!-- Tryb obcinania + Bass Boost -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Tryb obcinania -->
+                    <div>
+                        <label class="text-xs font-bold uppercase tracking-wider text-slate-300 block mb-2.5">Tryb przesterowania (Clipping)</label>
+                        <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#0a0c10] border border-vst-border">
+                            <button type="button" id="mode-hard" class="clip-mode-btn py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold bg-orange-600 text-white shadow transition-all">
+                                Hard Clipping
+                            </button>
+                            <button type="button" id="mode-soft" class="clip-mode-btn py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold text-slate-400 hover:text-white transition-all">
+                                Soft Clipping (tanh)
+                            </button>
+                        </div>
+                        <p id="clip-desc" class="text-[11px] text-slate-400 mt-2">
+                            Brutalne, twarde ucięcie fali na granicy [-1.0, 1.0]. Maksymalna głośność i cyfrowa „cegła”.
+                        </p>
+                        <p class="text-[11px] text-slate-500 mt-1">
+                            Przy dużym wzmocnieniu soft i hard clipping brzmią bardzo podobnie.
+                        </p>
+                    </div>
+
+                    <!-- Bass Boost -->
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <label for="bass-slider" class="text-xs font-bold uppercase tracking-wider text-slate-300">Bass Boost (przed przesterem)</label>
+                            <span class="font-mono text-sm font-bold text-amber-400">+<span id="bass-value">0</span> dB</span>
+                        </div>
+                        <input type="range" id="bass-slider" min="0" max="30" step="1" value="0" class="w-full vst-slider">
+                        <div class="flex justify-between text-[11px] font-mono text-slate-500 mt-1">
+                            <span>0 dB (Wył.)</span>
+                            <span>+15 dB</span>
+                            <span>+30 dB (Sub-bas)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Przycisk przetwarzania -->
+                <div class="pt-2">
+                    <button id="btn-process" type="button" class="w-full py-3.5 px-6 rounded-xl bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-500 hover:to-red-500 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm sm:text-base tracking-wide shadow-lg shadow-orange-600/25 transition-all flex items-center justify-center gap-2.5">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                        </svg>
+                        <span id="btn-process-text">PRZETWÓRZ AUDIO</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Bezpieczny odtwarzacz A/B -->
+            <section id="player-section" class="rounded-2xl bg-vst-panel border border-vst-border p-5 sm:p-6 space-y-4">
+                <!-- Ostrzeżenie o głośności -->
+                <div class="flex items-start gap-3 p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-200 text-xs sm:text-sm">
+                    <svg class="w-5 h-5 text-red-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                    </svg>
+                    <p>
+                        <strong class="text-red-400">UWAGA NA SŁUCH!</strong> Przerobiony plik jest ekstremalnie głośny. Dla Twojego bezpieczeństwa suwak głośności odsłuchu został domyślnie ustawiony na <strong>10%</strong>.
+                    </p>
+                </div>
+
+                <!-- Przełącznik A/B i kontrolki -->
+                <div class="flex flex-col sm:flex-row items-center justify-between gap-4 pt-1">
+                    <!-- A/B Toggle -->
+                    <div class="flex items-center gap-2 w-full sm:w-auto">
+                        <span class="text-xs font-bold uppercase text-slate-400 mr-1">Odsłuch:</span>
+                        <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#0a0c10] border border-vst-border flex-1 sm:flex-initial">
+                            <button type="button" id="ab-orig" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition-all">
+                                A: Oryginał
+                            </button>
+                            <button type="button" id="ab-proc" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-orange-600 text-white shadow transition-all">
+                                B: Przerobiony
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Głośność odsłuchu -->
+                    <div class="flex items-center gap-3 w-full sm:w-52 bg-vst-surface/70 px-3.5 py-2 rounded-xl border border-vst-border">
+                        <svg class="w-4 h-4 text-sky-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+                        </svg>
+                        <input type="range" id="volume-slider" min="0" max="100" value="10" class="w-full vst-slider vol-slider">
+                        <span id="volume-label" class="font-mono text-xs font-bold text-sky-400 w-9 text-right">10%</span>
+                    </div>
+                </div>
+
+                <!-- Pasek odtwarzania -->
+                <div class="flex items-center gap-3.5 pt-1">
+                    <button id="btn-play" type="button" class="w-11 h-11 rounded-full bg-white text-slate-900 hover:bg-orange-500 hover:text-white flex items-center justify-center transition-colors shrink-0 shadow-md">
+                        <svg id="icon-play" class="w-5 h-5 ml-0.5" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M8 5v14l11-7z"/>
+                        </svg>
+                        <svg id="icon-pause" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+                        </svg>
+                    </button>
+
+                    <div class="flex-1 flex flex-col gap-1">
+                        <input type="range" id="seek-slider" min="0" max="100" step="0.1" value="0" class="w-full vst-slider seek-slider">
+                        <div class="flex justify-between text-[11px] font-mono text-slate-400">
+                            <span id="time-current">00:00</span>
+                            <span id="time-total">00:00</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Sekcja eksportu -->
+            <section class="rounded-2xl bg-vst-panel border border-vst-border p-5 sm:p-6">
+                <h2 class="text-xs sm:text-sm font-bold uppercase tracking-wider text-slate-300 mb-4">Pobierz przerobiony plik</h2>
+                
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <!-- Eksport WAV -->
+                    <button id="btn-export-wav" type="button" disabled class="disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-between p-4 rounded-xl bg-vst-surface hover:bg-slate-700/80 border border-vst-border hover:border-slate-500 transition-all text-left group">
+                        <div>
+                            <p class="font-bold text-white text-sm sm:text-base flex items-center gap-2">
+                                Pobierz .WAV
+                                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400">NATYCHMIAST</span>
+                            </p>
+                            <p class="text-xs text-slate-400 mt-0.5">16-bit PCM, bezstratny, 100% niezawodny</p>
+                        </div>
+                        <svg class="w-5 h-5 text-slate-400 group-hover:text-white group-hover:translate-y-0.5 transition-all" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                        </svg>
+                    </button>
+
+                    <!-- Eksport MP3 -->
+                    <button id="btn-export-mp3" type="button" disabled class="disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-between p-4 rounded-xl bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/40 hover:border-orange-500 transition-all text-left group">
+                        <div>
+                            <p class="font-bold text-white text-sm sm:text-base flex items-center gap-2">
+                                Pobierz .MP3
+                                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-300">192 KBPS</span>
+                            </p>
+                            <p class="text-xs text-slate-400 mt-0.5">Mały rozmiar pliku (kodowanie lamejs)</p>
+                        </div>
+                        <svg class="w-5 h-5 text-orange-400 group-hover:text-orange-300 group-hover:translate-y-0.5 transition-all" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Pasek postępu kodowania MP3 -->
+                <div id="mp3-progress-wrap" class="hidden mt-4">
+                    <div class="flex justify-between text-xs font-mono text-orange-300 mb-1.5">
+                        <span>Kodowanie pliku MP3 w przeglądarce...</span>
+                        <span id="mp3-progress-text">0%</span>
+                    </div>
+                    <div class="w-full h-2.5 rounded-full bg-[#0a0c10] border border-vst-border overflow-hidden">
+                        <div id="mp3-progress-bar" class="h-full bg-gradient-to-r from-orange-500 to-red-500 transition-all duration-100" style="width: 0%"></div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Ukryty element audio dla stabilnego odtwarzania A/B -->
+    <audio id="audio-player" preload="auto"></audio>
+
+    <script>
+        /**
+         * OVERDRIVE // +120 dB Audio Booster
+         * Przetwarzanie audio działa lokalnie w przeglądarce w oparciu o Web Audio API.
+         */
+        (() => {
+            const AUTO_PROCESS_MAX_SECONDS = 10 * 60;
+
+            // --- Stan aplikacji ---
+            const state = {
+                audioCtx: null,
+                mediaSourceNode: null,
+                outputGainNode: null,
+                originalFile: null,
+                originalFileName: 'audio',
+                originalUrl: null,
+                originalBuffer: null,
+                processedBuffer: null,
+                processedWavUrl: null,
+                processedWavBlob: null,
+                processedMeta: null, // { fileName, gainDb, bassDb, clipMode }
+                gainDb: 15,
+                bassDb: 0,
+                clipMode: 'hard', // 'hard' | 'soft'
+                activeSource: 'proc', // 'orig' | 'proc'
+                volumes: {
+                    orig: 10,
+                    proc: 10,
+                },
+                wantPlaying: false,
+                targetTime: 0,
+                isSwitchingSource: false,
+                sourceLoadToken: 0,
+                decodeRequestId: 0,
+                processRequestId: 0,
+                isProcessing: false,
+                needsProcessing: false,
+                isEncodingMp3: false,
+            };
+
+            // --- Elementy DOM ---
+            const els = {
+                dropZone: document.getElementById('drop-zone'),
+                fileInput: document.getElementById('file-input'),
+                uploadPrompt: document.getElementById('upload-prompt'),
+                fileInfo: document.getElementById('file-info'),
+                btnChangeFile: document.getElementById('btn-change-file'),
+                metaFilename: document.getElementById('meta-filename'),
+                metaDuration: document.getElementById('meta-duration'),
+                metaChannels: document.getElementById('meta-channels'),
+                metaSamplerate: document.getElementById('meta-samplerate'),
+                workspace: document.getElementById('workspace'),
+
+                canvas: document.getElementById('waveform-canvas'),
+                canvasPlaceholder: document.getElementById('canvas-placeholder'),
+                statMultiplier: document.getElementById('stat-multiplier'),
+                statClipped: document.getElementById('stat-clipped'),
+                statStatus: document.getElementById('stat-status'),
+
+                gainSlider: document.getElementById('gain-slider'),
+                gainValue: document.getElementById('gain-value'),
+                presetBtns: document.querySelectorAll('.preset-btn'),
+                modeHard: document.getElementById('mode-hard'),
+                modeSoft: document.getElementById('mode-soft'),
+                clipDesc: document.getElementById('clip-desc'),
+                bassSlider: document.getElementById('bass-slider'),
+                bassValue: document.getElementById('bass-value'),
+                btnProcess: document.getElementById('btn-process'),
+                btnProcessText: document.getElementById('btn-process-text'),
+
+                audioPlayer: document.getElementById('audio-player'),
+                abOrig: document.getElementById('ab-orig'),
+                abProc: document.getElementById('ab-proc'),
+                volumeSlider: document.getElementById('volume-slider'),
+                volumeLabel: document.getElementById('volume-label'),
+                btnPlay: document.getElementById('btn-play'),
+                iconPlay: document.getElementById('icon-play'),
+                iconPause: document.getElementById('icon-pause'),
+                seekSlider: document.getElementById('seek-slider'),
+                timeCurrent: document.getElementById('time-current'),
+                timeTotal: document.getElementById('time-total'),
+
+                btnExportWav: document.getElementById('btn-export-wav'),
+                btnExportMp3: document.getElementById('btn-export-mp3'),
+                mp3ProgressWrap: document.getElementById('mp3-progress-wrap'),
+                mp3ProgressBar: document.getElementById('mp3-progress-bar'),
+                mp3ProgressText: document.getElementById('mp3-progress-text'),
+                toastContainer: document.getElementById('toast-container'),
+            };
+
+            // Głośność regulowana przez GainNode (bez podwójnego tłumienia)
+            els.audioPlayer.volume = 1.0;
+
+            // --- Funkcje pomocnicze ---
+            function showToast(message, type = 'info') {
+                const colors = {
+                    info: 'bg-vst-surface border-vst-border text-slate-100',
+                    success: 'bg-emerald-950/90 border-emerald-500/40 text-emerald-200',
+                    error: 'bg-red-950/90 border-red-500/40 text-red-200',
+                    warn: 'bg-amber-950/90 border-amber-500/40 text-amber-200',
+                };
+                const toast = document.createElement('div');
+                toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-medium transition-all duration-300 translate-x-4 opacity-0 ${colors[type] || colors.info}`;
+                toast.textContent = message;
+                els.toastContainer.appendChild(toast);
+
+                requestAnimationFrame(() => {
+                    toast.classList.remove('translate-x-4', 'opacity-0');
+                });
+
+                setTimeout(() => {
+                    toast.classList.add('translate-x-4', 'opacity-0');
+                    setTimeout(() => toast.remove(), 300);
+                }, 3800);
+            }
+
+            function formatTime(seconds) {
+                if (!isFinite(seconds) || seconds < 0) return '00:00';
+                const m = Math.floor(seconds / 60);
+                const s = Math.floor(seconds % 60);
+                return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+            }
+
+            function formatMultiplier(db) {
+                const mult = Math.pow(10, db / 20);
+                if (mult >= 100) {
+                    return 'x' + Math.round(mult).toLocaleString('pl-PL');
+                }
+                return 'x' + mult.toFixed(2).replace('.', ',');
+            }
+
+            function setStatus(text, colorClass = 'text-slate-300') {
+                els.statStatus.textContent = text;
+                els.statStatus.className = `text-sm sm:text-base font-mono font-semibold ${colorClass} mt-0.5 truncate`;
+            }
+
+            function restoreBufferStatusUI() {
+                if (!state.originalBuffer) {
+                    setStatus('Błąd dekodowania', 'text-red-400');
+                } else if (state.needsProcessing || !state.processedBuffer || !state.processedMeta) {
+                    setStatus('Wymaga przetworzenia', 'text-amber-400');
+                } else {
+                    setStatus(`Gotowe (+${state.processedMeta.gainDb} dB)`, 'text-emerald-400');
+                }
+            }
+
+            function updateExportButtonsState() {
+                const canExport = Boolean(
+                    state.processedBuffer &&
+                    state.processedWavBlob &&
+                    state.processedMeta &&
+                    !state.needsProcessing &&
+                    !state.isProcessing
+                );
+                els.btnExportWav.disabled = !canExport;
+                els.btnExportMp3.disabled = !canExport || state.isEncodingMp3;
+            }
+
+            function markNeedsProcessing() {
+                if (!state.originalBuffer) return;
+                state.needsProcessing = true;
+                if (!state.isProcessing) {
+                    setStatus('Wymaga przetworzenia', 'text-amber-400');
+                }
+                updateExportButtonsState();
+            }
+
+            function buildExportFilename(ext) {
+                const meta = state.processedMeta;
+                if (!meta) return `audio.${ext}`;
+                const bassPart = meta.bassDb > 0 ? `_bass+${meta.bassDb}dB` : '';
+                return `${meta.fileName}_+${meta.gainDb}dB${bassPart}_${meta.clipMode}.${ext}`;
+            }
+
+            function getAudioContext() {
+                if (!state.audioCtx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    state.audioCtx = new AudioCtx();
+                }
+                if (state.audioCtx.state === 'suspended') {
+                    state.audioCtx.resume().catch(() => {});
+                }
+                return state.audioCtx;
+            }
+
+            function applyActiveVolume() {
+                const vol = state.volumes[state.activeSource];
+                els.volumeSlider.value = vol;
+                els.volumeLabel.textContent = `${vol}%`;
+                if (state.outputGainNode && state.audioCtx) {
+                    state.outputGainNode.gain.setValueAtTime(vol / 100, state.audioCtx.currentTime);
+                }
+            }
+
+            function ensurePlayerAudioGraph() {
+                const ctx = getAudioContext();
+                if (!state.mediaSourceNode) {
+                    els.audioPlayer.volume = 1.0;
+                    state.mediaSourceNode = ctx.createMediaElementSource(els.audioPlayer);
+                    state.outputGainNode = ctx.createGain();
+                    state.mediaSourceNode.connect(state.outputGainNode);
+                    state.outputGainNode.connect(ctx.destination);
+                    applyActiveVolume();
+                }
+                return ctx;
+            }
+
+            // --- Obsługa wczytywania pliku ---
+            function handleFileSelect(file) {
+                if (!file) return;
+                if (!file.type.startsWith('audio/') && !/\.(mp3|wav|ogg|m4a)$/i.test(file.name)) {
+                    showToast('Wybierz prawidłowy plik audio (.mp3, .wav, .ogg, .m4a).', 'error');
+                    return;
+                }
+
+                const requestId = ++state.decodeRequestId;
+                setStatus('Dekodowanie...', 'text-amber-400');
+
+                const reader = new FileReader();
+                reader.onload = async (e) => {
+                    if (requestId !== state.decodeRequestId) return;
+
+                    try {
+                        const ctx = getAudioContext();
+                        const decoded = await ctx.decodeAudioData(e.target.result.slice(0));
+
+                        // Odrzuć wynik, jeśli w międzyczasie rozpoczęto nowsze dekodowanie
+                        if (requestId !== state.decodeRequestId) return;
+
+                        // Zatrzymaj poprzednie odtwarzanie dopiero po udanym dekodowaniu
+                        state.wantPlaying = false;
+                        state.targetTime = 0;
+                        state.isSwitchingSource = true;
+                        els.audioPlayer.pause();
+                        state.isSwitchingSource = false;
+                        updatePlayIcons(false);
+
+                        // Zwolnij stare URL-e dopiero po udanym dekodowaniu nowego pliku
+                        if (state.originalUrl) URL.revokeObjectURL(state.originalUrl);
+                        if (state.processedWavUrl) URL.revokeObjectURL(state.processedWavUrl);
+
+                        state.originalFile = file;
+                        state.originalFileName = file.name.replace(/\.[^/.]+$/, '');
+                        state.originalUrl = URL.createObjectURL(file);
+                        state.originalBuffer = decoded;
+                        state.processedBuffer = null;
+                        state.processedWavUrl = null;
+                        state.processedWavBlob = null;
+                        state.processedMeta = null;
+                        state.needsProcessing = true;
+
+                        // Aktualizacja UI metadanych
+                        els.uploadPrompt.classList.add('hidden');
+                        els.fileInfo.classList.remove('hidden');
+                        els.fileInfo.classList.add('flex');
+
+                        els.metaFilename.textContent = file.name;
+                        els.metaDuration.textContent = formatTime(decoded.duration);
+                        els.metaChannels.textContent = decoded.numberOfChannels === 1 ? 'Mono (1 ch)' : `Stereo (${decoded.numberOfChannels} ch)`;
+                        els.metaSamplerate.textContent = `${decoded.sampleRate} Hz (po dekodowaniu)`;
+
+                        els.seekSlider.value = 0;
+                        els.timeCurrent.textContent = '00:00';
+                        els.timeTotal.textContent = formatTime(decoded.duration);
+                        els.statClipped.textContent = '— %';
+
+                        // Aktywacja panelu roboczego
+                        els.workspace.classList.remove('opacity-40', 'pointer-events-none');
+                        els.canvasPlaceholder.classList.add('hidden');
+
+                        updateExportButtonsState();
+
+                        // Dla nagrań dłuższych niż 10 minut pomiń automatyczne przetwarzanie
+                        if (decoded.duration > AUTO_PROCESS_MAX_SECONDS) {
+                            drawWaveform();
+                            loadActiveAudioSource(false);
+                            setStatus('Wymaga przetworzenia', 'text-amber-400');
+                            showToast('Nagranie jest dłuższe niż 10 minut — pominięto automatyczne przetwarzanie. Kliknij „PRZETWÓRZ AUDIO”, aby uruchomić ręcznie.', 'warn');
+                            return;
+                        }
+
+                        // Automatyczne przetworzenie dla plików do 10 minut (zeruje pozycję dla nowego pliku)
+                        const processedOk = await processAudio({ resetTime: true, force: true });
+                        if (processedOk && requestId === state.decodeRequestId) {
+                            showToast('Plik wczytany i przetworzony!', 'success');
+                        }
+                    } catch (err) {
+                        if (requestId !== state.decodeRequestId) return;
+                        console.error(err);
+                        showToast('Nie udało się zdekodować pliku audio. Spróbuj innego formatu.', 'error');
+                        restoreBufferStatusUI();
+                    }
+                };
+                reader.onerror = () => {
+                    if (requestId !== state.decodeRequestId) return;
+                    showToast('Błąd odczytu pliku z dysku.', 'error');
+                    restoreBufferStatusUI();
+                };
+                reader.readAsArrayBuffer(file);
+            }
+
+            // --- Przetwarzanie audio (Web Audio API) ---
+            async function processAudio({ resetTime = false, force = false } = {}) {
+                if (!state.originalBuffer) return false;
+                if (state.isProcessing && !force) return false;
+
+                const processId = ++state.processRequestId;
+                state.isProcessing = true;
+
+                // Zapamiętaj parametry użyte dla tego przebiegu
+                const runParams = {
+                    fileName: state.originalFileName,
+                    gainDb: state.gainDb,
+                    bassDb: state.bassDb,
+                    clipMode: state.clipMode,
+                };
+                const sourceOriginalBuffer = state.originalBuffer;
+
+                els.btnProcess.disabled = true;
+                els.btnProcessText.textContent = 'PRZETWARZANIE...';
+                els.presetBtns.forEach(btn => { btn.disabled = true; });
+                updateExportButtonsState();
+                setStatus('Przeliczanie próbek...', 'text-amber-400');
+
+                // Krótka pauza na odświeżenie UI
+                await new Promise(r => setTimeout(r, 20));
+                if (processId !== state.processRequestId) return false;
+
+                try {
+                    let sourceBuffer = sourceOriginalBuffer;
+
+                    // 1. Opcjonalny Bass Boost przez OfflineAudioContext przed clippingiem
+                    if (runParams.bassDb > 0) {
+                        const offlineCtx = new OfflineAudioContext(
+                            sourceBuffer.numberOfChannels,
+                            sourceBuffer.length,
+                            sourceBuffer.sampleRate
+                        );
+                        const bufferSource = offlineCtx.createBufferSource();
+                        bufferSource.buffer = sourceBuffer;
+
+                        const bassFilter = offlineCtx.createBiquadFilter();
+                        bassFilter.type = 'lowshelf';
+                        bassFilter.frequency.value = 120; // Hz
+                        bassFilter.gain.value = runParams.bassDb;
+
+                        bufferSource.connect(bassFilter);
+                        bassFilter.connect(offlineCtx.destination);
+                        bufferSource.start(0);
+
+                        sourceBuffer = await offlineCtx.startRendering();
+                        if (processId !== state.processRequestId) return false;
+                    }
+
+                    // 2. Wzmocnienie (Gain) i obcinanie (Hard / Soft Clipping)
+                    const ctx = getAudioContext();
+                    const numChannels = sourceBuffer.numberOfChannels;
+                    const length = sourceBuffer.length;
+                    const sampleRate = sourceBuffer.sampleRate;
+
+                    const outBuffer = ctx.createBuffer(numChannels, length, sampleRate);
+                    const linearGain = Math.pow(10, runParams.gainDb / 20);
+                    const isHard = runParams.clipMode === 'hard';
+
+                    let clippedSamples = 0;
+                    const totalSamples = length * numChannels;
+
+                    for (let ch = 0; ch < numChannels; ch++) {
+                        const inputData = sourceBuffer.getChannelData(ch);
+                        const outputData = outBuffer.getChannelData(ch);
+
+                        for (let i = 0; i < length; i++) {
+                            let sample = inputData[i] * linearGain;
+
+                            if (isHard) {
+                                if (sample >= 1.0) {
+                                    sample = 1.0;
+                                    clippedSamples++;
+                                } else if (sample <= -1.0) {
+                                    sample = -1.0;
+                                    clippedSamples++;
+                                }
+                            } else {
+                                // Soft clipping przez tangens hiperboliczny
+                                if (sample >= 1.0 || sample <= -1.0) {
+                                    clippedSamples++;
+                                }
+                                sample = Math.tanh(sample);
+                            }
+
+                            outputData[i] = sample;
+                        }
+                    }
+
+                    if (processId !== state.processRequestId) return false;
+
+                    state.processedBuffer = outBuffer;
+                    state.processedMeta = runParams;
+
+                    // 3. Statystyki
+                    const clippedPercent = ((clippedSamples / totalSamples) * 100).toFixed(1);
+                    els.statClipped.textContent = `${clippedPercent}%`;
+
+                    const paramsStillMatch =
+                        state.originalFileName === runParams.fileName &&
+                        state.gainDb === runParams.gainDb &&
+                        state.bassDb === runParams.bassDb &&
+                        state.clipMode === runParams.clipMode;
+
+                    state.needsProcessing = !paramsStillMatch;
+                    if (paramsStillMatch) {
+                        setStatus(`Gotowe (+${runParams.gainDb} dB)`, 'text-emerald-400');
+                    } else {
+                        setStatus('Wymaga przetworzenia', 'text-amber-400');
+                    }
+
+                    // 4. Wygeneruj plik WAV do odsłuchu i pobierania
+                    if (state.processedWavUrl) URL.revokeObjectURL(state.processedWavUrl);
+                    state.processedWavBlob = encodeWAV(outBuffer);
+                    state.processedWavUrl = URL.createObjectURL(state.processedWavBlob);
+
+                    // 5. Odśwież odtwarzacz (zeruj tylko dla nowego pliku; zachowaj pozycję dla tego samego)
+                    if (resetTime || state.activeSource === 'proc' || !els.audioPlayer.src) {
+                        loadActiveAudioSource(!resetTime);
+                    }
+
+                    // 6. Narysuj falę dźwiękową
+                    drawWaveform();
+
+                    return true;
+                } catch (err) {
+                    if (processId !== state.processRequestId) return false;
+                    console.error(err);
+                    showToast('Wystąpił błąd podczas przetwarzania audio.', 'error');
+                    setStatus('Błąd przetwarzania', 'text-red-400');
+                    return false;
+                } finally {
+                    if (processId === state.processRequestId) {
+                        state.isProcessing = false;
+                        els.btnProcess.disabled = false;
+                        els.btnProcessText.textContent = 'PRZETWÓRZ AUDIO';
+                        els.presetBtns.forEach(btn => { btn.disabled = false; });
+                        updateExportButtonsState();
+                    }
+                }
+            }
+
+            // --- Wizualizacja fali dźwiękowej (Canvas) ---
+            function drawWaveform() {
+                const canvas = els.canvas;
+                if (!canvas || !state.originalBuffer) return;
+
+                const dpr = window.devicePixelRatio || 1;
+                const rect = canvas.getBoundingClientRect();
+                canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+                canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+
+                const ctx = canvas.getContext('2d');
+                ctx.scale(dpr, dpr);
+
+                const width = rect.width;
+                const height = rect.height;
+                const midY = height / 2;
+
+                // Tło i linia środkowa
+                ctx.clearRect(0, 0, width, height);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(0, midY);
+                ctx.lineTo(width, midY);
+                ctx.stroke();
+
+                // Funkcja rysująca pojedynczy bufor (kanał 0)
+                const renderBufferWave = (buffer, color, alpha) => {
+                    if (!buffer) return;
+                    const data = buffer.getChannelData(0);
+                    const step = Math.max(1, Math.floor(data.length / width));
+                    const amp = (height / 2) * 0.9;
+
+                    ctx.fillStyle = color;
+                    ctx.globalAlpha = alpha;
+
+                    for (let x = 0; x < width; x++) {
+                        let min = 1.0;
+                        let max = -1.0;
+                        const start = x * step;
+                        const end = Math.min(start + step, data.length);
+
+                        for (let i = start; i < end; i++) {
+                            const v = data[i];
+                            if (v < min) min = v;
+                            if (v > max) max = v;
+                        }
+                        if (min > max) { min = 0; max = 0; }
+
+                        const yTop = midY - max * amp;
+                        const yBot = midY - min * amp;
+                        const barHeight = Math.max(1, yBot - yTop);
+                        ctx.fillRect(x, yTop, 1, barHeight);
+                    }
+                    ctx.globalAlpha = 1.0;
+                };
+
+                // Najpierw przetworzona fala (neonowy pomarańcz/czerwień)
+                if (state.processedBuffer) {
+                    renderBufferWave(state.processedBuffer, '#ff4500', 0.65);
+                }
+                // Na wierzchu subtelny oryginał dla porównania
+                renderBufferWave(state.originalBuffer, '#38bdf8', 0.55);
+            }
+
+            // --- Odtwarzacz A/B ---
+            function loadActiveAudioSource(keepTime = true) {
+                const player = els.audioPlayer;
+
+                // Zapisz bieżącą pozycję tylko jeśli nie trwa już poprzednie przełączanie
+                if (keepTime) {
+                    if (!state.isSwitchingSource && player.readyState >= 1 && isFinite(player.currentTime)) {
+                        state.targetTime = player.currentTime;
+                    }
+                } else {
+                    state.targetTime = 0;
+                    state.wantPlaying = false;
+                    els.seekSlider.value = 0;
+                    els.timeCurrent.textContent = '00:00';
+                    updatePlayIcons(false);
+                }
+
+                applyActiveVolume();
+
+                const targetUrl = state.activeSource === 'orig' ? state.originalUrl : state.processedWavUrl;
+                const loadToken = ++state.sourceLoadToken;
+
+                if (!targetUrl) {
+                    state.isSwitchingSource = true;
+                    player.pause();
+                    player.onloadedmetadata = null;
+                    player.onerror = null;
+                    player.removeAttribute('src');
+                    player.load();
+                    state.isSwitchingSource = false;
+                    state.wantPlaying = false;
+                    updatePlayIcons(false);
+                    return;
+                }
+
+                state.isSwitchingSource = true;
+                player.src = targetUrl;
+                player.load();
+
+                player.onloadedmetadata = () => {
+                    if (loadToken !== state.sourceLoadToken) return;
+
+                    const dur = player.duration;
+                    els.timeTotal.textContent = formatTime(dur);
+
+                    let seekTo = 0;
+                    if (keepTime && isFinite(dur) && dur > 0) {
+                        seekTo = Math.min(Math.max(0, state.targetTime), Math.max(0, dur - 0.05));
+                        try {
+                            player.currentTime = seekTo;
+                        } catch (e) {
+                            // Ignoruj ewentualny błąd seek na wczesnym etapie buforowania
+                        }
+                        els.seekSlider.value = (seekTo / dur) * 100;
+                        els.timeCurrent.textContent = formatTime(seekTo);
+                    } else {
+                        els.seekSlider.value = 0;
+                        els.timeCurrent.textContent = '00:00';
+                    }
+
+                    state.isSwitchingSource = false;
+                    applyActiveVolume();
+
+                    if (state.wantPlaying) {
+                        ensurePlayerAudioGraph();
+                        player.play().then(() => {
+                            if (loadToken === state.sourceLoadToken) {
+                                updatePlayIcons(true);
+                            }
+                        }).catch(() => {
+                            if (loadToken === state.sourceLoadToken) {
+                                state.wantPlaying = false;
+                                updatePlayIcons(false);
+                            }
+                        });
+                    } else {
+                        updatePlayIcons(false);
+                    }
+                };
+
+                player.onerror = () => {
+                    if (loadToken !== state.sourceLoadToken) return;
+                    state.isSwitchingSource = false;
+                    state.wantPlaying = false;
+                    updatePlayIcons(false);
+                };
+            }
+
+            function updatePlayIcons(isPlaying) {
+                if (isPlaying) {
+                    els.iconPlay.classList.add('hidden');
+                    els.iconPause.classList.remove('hidden');
+                } else {
+                    els.iconPlay.classList.remove('hidden');
+                    els.iconPause.classList.add('hidden');
+                }
+            }
+
+            // --- Koder WAV (16-bit PCM, natywny JS) ---
+            function encodeWAV(audioBuffer) {
+                const numChannels = audioBuffer.numberOfChannels;
+                const sampleRate = audioBuffer.sampleRate;
+                const length = audioBuffer.length;
+                const bytesPerSample = 2; // 16-bit
+                const blockAlign = numChannels * bytesPerSample;
+                const dataSize = length * blockAlign;
+                const buffer = new ArrayBuffer(44 + dataSize);
+                const view = new DataView(buffer);
+
+                const writeString = (offset, str) => {
+                    for (let i = 0; i < str.length; i++) {
+                        view.setUint8(offset + i, str.charCodeAt(i));
+                    }
+                };
+
+                // Nagłówek RIFF/WAVE
+                writeString(0, 'RIFF');
+                view.setUint32(4, 36 + dataSize, true);
+                writeString(8, 'WAVE');
+                writeString(12, 'fmt ');
+                view.setUint32(16, 16, true);
+                view.setUint16(20, 1, true); // PCM
+                view.setUint16(22, numChannels, true);
+                view.setUint32(24, sampleRate, true);
+                view.setUint32(28, sampleRate * blockAlign, true);
+                view.setUint16(32, blockAlign, true);
+                view.setUint16(34, 16, true);
+                writeString(36, 'data');
+                view.setUint32(40, dataSize, true);
+
+                // Przeplot kanałów i konwersja Float32 -> Int16
+                const channels = [];
+                for (let ch = 0; ch < numChannels; ch++) {
+                    channels.push(audioBuffer.getChannelData(ch));
+                }
+
+                let offset = 44;
+                for (let i = 0; i < length; i++) {
+                    for (let ch = 0; ch < numChannels; ch++) {
+                        let s = Math.max(-1, Math.min(1, channels[ch][i]));
+                        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+                        offset += 2;
+                    }
+                }
+
+                return new Blob([buffer], { type: 'audio/wav' });
+            }
+
+            // --- Koder MP3 (lamejs w kawałkach, bez zamrażania UI) ---
+            function exportToMp3() {
+                if (!state.processedBuffer || !state.processedMeta || state.needsProcessing || state.isProcessing || state.isEncodingMp3) return;
+
+                if (typeof lamejs === 'undefined') {
+                    showToast('Biblioteka lamejs nie załadowała się (brak sieci/CDN). Pobierz plik jako .WAV!', 'error');
+                    return;
+                }
+
+                const exportFilename = buildExportFilename('mp3');
+                const buf = state.processedBuffer;
+
+                const handleMp3Error = (err) => {
+                    console.error(err);
+                    state.isEncodingMp3 = false;
+                    els.mp3ProgressBar.style.width = '0%';
+                    els.mp3ProgressText.textContent = '0%';
+                    els.mp3ProgressWrap.classList.add('hidden');
+                    updateExportButtonsState();
+                    showToast('Błąd kodowania MP3. Użyj niezawodnego eksportu .WAV.', 'error');
+                };
+
+                state.isEncodingMp3 = true;
+                updateExportButtonsState();
+                els.mp3ProgressWrap.classList.remove('hidden');
+                els.mp3ProgressBar.style.width = '0%';
+                els.mp3ProgressText.textContent = '0%';
+
+                try {
+                    const channels = Math.min(2, buf.numberOfChannels);
+                    const sampleRate = buf.sampleRate;
+                    const kbps = 192;
+                    const mp3Encoder = new lamejs.Mp3Encoder(channels, sampleRate, kbps);
+
+                    const leftFloat = buf.getChannelData(0);
+                    const rightFloat = channels > 1 ? buf.getChannelData(1) : null;
+                    const totalSamples = buf.length;
+
+                    // Konwersja Float32 -> Int16
+                    const floatTo16Bit = (f32) => {
+                        const i16 = new Int16Array(f32.length);
+                        for (let i = 0; i < f32.length; i++) {
+                            const s = Math.max(-1, Math.min(1, f32[i]));
+                            i16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+                        }
+                        return i16;
+                    };
+
+                    const left16 = floatTo16Bit(leftFloat);
+                    const right16 = rightFloat ? floatTo16Bit(rightFloat) : null;
+
+                    const mp3Data = [];
+                    const chunkSize = 1152 * 40; // Wielokrotność ramki MP3
+                    let index = 0;
+
+                    function encodeNextChunk() {
+                        try {
+                            const end = Math.min(index + chunkSize, totalSamples);
+                            const leftChunk = left16.subarray(index, end);
+                            let mp3buf;
+
+                            if (channels === 1) {
+                                mp3buf = mp3Encoder.encodeBuffer(leftChunk);
+                            } else {
+                                const rightChunk = right16.subarray(index, end);
+                                mp3buf = mp3Encoder.encodeBuffer(leftChunk, rightChunk);
+                            }
+
+                            if (mp3buf.length > 0) {
+                                mp3Data.push(mp3buf);
+                            }
+
+                            index = end;
+                            const percent = Math.round((index / totalSamples) * 100);
+                            els.mp3ProgressBar.style.width = `${percent}%`;
+                            els.mp3ProgressText.textContent = `${percent}%`;
+
+                            if (index < totalSamples) {
+                                setTimeout(encodeNextChunk, 0);
+                            } else {
+                                const flushBuf = mp3Encoder.flush();
+                                if (flushBuf.length > 0) {
+                                    mp3Data.push(flushBuf);
+                                }
+
+                                const mp3Blob = new Blob(mp3Data, { type: 'audio/mp3' });
+                                triggerDownload(mp3Blob, exportFilename);
+
+                                state.isEncodingMp3 = false;
+                                updateExportButtonsState();
+                                setTimeout(() => {
+                                    if (!state.isEncodingMp3) {
+                                        els.mp3ProgressWrap.classList.add('hidden');
+                                        els.mp3ProgressBar.style.width = '0%';
+                                        els.mp3ProgressText.textContent = '0%';
+                                    }
+                                }, 1200);
+                                showToast('Plik MP3 został wygenerowany i pobrany!', 'success');
+                            }
+                        } catch (err) {
+                            handleMp3Error(err);
+                        }
+                    }
+
+                    setTimeout(encodeNextChunk, 10);
+                } catch (err) {
+                    handleMp3Error(err);
+                }
+            }
+
+            function triggerDownload(blob, filename) {
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(url), 5000);
+            }
+
+            // --- Zdarzenia UI ---
+
+            // Blokada otwierania pliku przez przeglądarkę po upuszczeniu poza strefą
+            ['dragover', 'drop'].forEach(evt => {
+                window.addEventListener(evt, (e) => {
+                    e.preventDefault();
+                });
+            });
+
+            // Drag & Drop + Wybór pliku
+            els.dropZone.addEventListener('click', (e) => {
+                if (e.target.closest('#btn-change-file')) return;
+                if (!state.originalFile) els.fileInput.click();
+            });
+            els.btnChangeFile.addEventListener('click', (e) => {
+                e.stopPropagation();
+                els.fileInput.click();
+            });
+            els.fileInput.addEventListener('change', (e) => {
+                const file = e.target.files && e.target.files[0];
+                e.target.value = '';
+                if (file) {
+                    handleFileSelect(file);
+                }
+            });
+
+            ['dragenter', 'dragover'].forEach(evt => {
+                els.dropZone.addEventListener(evt, (e) => {
+                    e.preventDefault();
+                    els.dropZone.classList.add('drop-zone-active');
+                });
+            });
+            ['dragleave', 'drop'].forEach(evt => {
+                els.dropZone.addEventListener(evt, (e) => {
+                    e.preventDefault();
+                    els.dropZone.classList.remove('drop-zone-active');
+                });
+            });
+            els.dropZone.addEventListener('drop', (e) => {
+                const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+                if (file) handleFileSelect(file);
+            });
+
+            // Suwak Gain
+            const updateGainUI = (val, markDirty = true) => {
+                const nextGain = Number(val);
+                const changed = nextGain !== state.gainDb;
+                state.gainDb = nextGain;
+                els.gainSlider.value = state.gainDb;
+                els.gainValue.textContent = `+${state.gainDb}`;
+                els.statMultiplier.textContent = formatMultiplier(state.gainDb);
+                if (markDirty && changed) {
+                    markNeedsProcessing();
+                }
+            };
+            els.gainSlider.addEventListener('input', (e) => updateGainUI(e.target.value, true));
+
+            // Presety
+            els.presetBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    if (state.isProcessing) return;
+                    const val = btn.getAttribute('data-preset');
+                    updateGainUI(val, true);
+                    if (state.originalBuffer) processAudio({ resetTime: false });
+                });
+            });
+
+            // Tryb obcinania (Hard vs Soft)
+            els.modeHard.addEventListener('click', () => {
+                if (state.clipMode === 'hard') return;
+                state.clipMode = 'hard';
+                els.modeHard.className = 'clip-mode-btn py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold bg-orange-600 text-white shadow transition-all';
+                els.modeSoft.className = 'clip-mode-btn py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold text-slate-400 hover:text-white transition-all';
+                els.clipDesc.textContent = 'Brutalne, twarde ucięcie fali na granicy [-1.0, 1.0]. Maksymalna głośność i cyfrowa „cegła”.';
+                markNeedsProcessing();
+            });
+            els.modeSoft.addEventListener('click', () => {
+                if (state.clipMode === 'soft') return;
+                state.clipMode = 'soft';
+                els.modeSoft.className = 'clip-mode-btn py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold bg-orange-600 text-white shadow transition-all';
+                els.modeHard.className = 'clip-mode-btn py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold text-slate-400 hover:text-white transition-all';
+                els.clipDesc.textContent = 'Miękkie nasycenie (krzywa tanh). Zaokrągla szczyty fali, dając cieplejszy, analogowy przester.';
+                markNeedsProcessing();
+            });
+
+            // Suwak Bass Boost
+            els.bassSlider.addEventListener('input', (e) => {
+                const nextBass = Number(e.target.value);
+                if (nextBass === state.bassDb) return;
+                state.bassDb = nextBass;
+                els.bassValue.textContent = state.bassDb;
+                markNeedsProcessing();
+            });
+
+            // Przycisk "Przetwórz audio"
+            els.btnProcess.addEventListener('click', () => {
+                if (state.isProcessing) return;
+                processAudio({ resetTime: false });
+            });
+
+            // Przełącznik A/B
+            els.abOrig.addEventListener('click', () => {
+                if (state.activeSource === 'orig') return;
+                ensurePlayerAudioGraph();
+                state.activeSource = 'orig';
+                els.abOrig.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 text-white shadow transition-all';
+                els.abProc.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition-all';
+                applyActiveVolume();
+                loadActiveAudioSource(true);
+            });
+            els.abProc.addEventListener('click', () => {
+                if (state.activeSource === 'proc') return;
+                ensurePlayerAudioGraph();
+                state.activeSource = 'proc';
+                els.abProc.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-orange-600 text-white shadow transition-all';
+                els.abOrig.className = 'px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition-all';
+                applyActiveVolume();
+                loadActiveAudioSource(true);
+            });
+
+            // Odtwarzacz Play / Pause / Seek / Volume
+            els.btnPlay.addEventListener('click', () => {
+                const targetUrl = state.activeSource === 'orig' ? state.originalUrl : state.processedWavUrl;
+                if (!targetUrl) {
+                    if (state.originalBuffer && state.activeSource === 'proc') {
+                        showToast('Najpierw przetwórz audio lub przełącz odsłuch na A: Oryginał.', 'warn');
+                    }
+                    return;
+                }
+
+                ensurePlayerAudioGraph();
+
+                if (!els.audioPlayer.src) {
+                    state.wantPlaying = true;
+                    updatePlayIcons(true);
+                    loadActiveAudioSource(true);
+                    return;
+                }
+
+                if (state.wantPlaying) {
+                    state.wantPlaying = false;
+                    els.audioPlayer.pause();
+                    updatePlayIcons(false);
+                } else {
+                    state.wantPlaying = true;
+                    updatePlayIcons(true);
+                    if (!state.isSwitchingSource) {
+                        els.audioPlayer.play().catch(() => {
+                            state.wantPlaying = false;
+                            updatePlayIcons(false);
+                        });
+                    }
+                }
+            });
+
+            els.audioPlayer.addEventListener('play', () => {
+                if (!state.isSwitchingSource) {
+                    state.wantPlaying = true;
+                    updatePlayIcons(true);
+                }
+            });
+            els.audioPlayer.addEventListener('pause', () => {
+                if (!state.isSwitchingSource && !els.audioPlayer.ended) {
+                    state.wantPlaying = false;
+                    updatePlayIcons(false);
+                }
+            });
+            els.audioPlayer.addEventListener('ended', () => {
+                if (!state.isSwitchingSource) {
+                    state.wantPlaying = false;
+                    state.targetTime = 0;
+                    updatePlayIcons(false);
+                }
+            });
+
+            els.audioPlayer.addEventListener('timeupdate', () => {
+                if (state.isSwitchingSource) return;
+                const dur = els.audioPlayer.duration;
+                if (isFinite(dur) && dur > 0) {
+                    state.targetTime = els.audioPlayer.currentTime;
+                    els.seekSlider.value = (els.audioPlayer.currentTime / dur) * 100;
+                    els.timeCurrent.textContent = formatTime(els.audioPlayer.currentTime);
+                }
+            });
+
+            els.seekSlider.addEventListener('input', (e) => {
+                const dur = els.audioPlayer.duration;
+                if (isFinite(dur) && dur > 0) {
+                    const newTime = (Number(e.target.value) / 100) * dur;
+                    state.targetTime = newTime;
+                    els.timeCurrent.textContent = formatTime(newTime);
+                    if (!state.isSwitchingSource) {
+                        els.audioPlayer.currentTime = newTime;
+                    }
+                }
+            });
+
+            els.volumeSlider.addEventListener('input', (e) => {
+                const vol = Number(e.target.value);
+                state.volumes[state.activeSource] = vol;
+                ensurePlayerAudioGraph();
+                applyActiveVolume();
+            });
+
+            // Eksporty
+            els.btnExportWav.addEventListener('click', () => {
+                if (!state.processedWavBlob || !state.processedMeta || state.needsProcessing || state.isProcessing) return;
+                triggerDownload(state.processedWavBlob, buildExportFilename('wav'));
+                showToast('Pobieranie pliku .WAV rozpoczęte!', 'success');
+            });
+
+            els.btnExportMp3.addEventListener('click', exportToMp3);
+
+            // Responsywne przerysowanie fali przy zmianie rozmiaru okna
+            window.addEventListener('resize', () => {
+                if (state.originalBuffer) drawWaveform();
+            });
+        })();
+    </script>
+</body>
+</html>
